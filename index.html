@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مساعد التعليم والمالية | Rule-Based Chatbot</title>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-hover: #1d4ed8;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --bot-msg: #e2e8f0;
+      --user-msg: #1e3a8a;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 16px; min-height: 100vh; }
+    .app { width: 100%; max-width: 760px; background: var(--card); border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; height: 90vh; overflow: hidden; }
+    header { background: var(--primary); color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    header button { background: rgba(255,255,255,.15); color: #fff; border: 1px solid rgba(255,255,255,.3); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+    header button:hover { background: rgba(255,255,255,.25); }
+    #chatMessages { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 82%; padding: 10px 14px; border-radius: 12px; line-height: 1.65; white-space: pre-line; font-size: 15px; }
+    .msg.bot { background: var(--bot-msg); align-self: flex-start; border-bottom-right-radius: 2px; }
+    .msg.user { background: var(--user-msg); color: #fff; align-self: flex-end; border-bottom-left-radius: 2px; }
+    .msg-meta { display: block; margin-top: 6px; font-size: 11px; opacity: .75; }
+    #quickReplies { padding: 8px 16px; display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid #e2e8f0; background: #f8fafc; }
+    .chip { background: #fff; border: 1px solid var(--border); color: var(--primary); padding: 6px 12px; border-radius: 999px; cursor: pointer; font-size: 13px; transition: background .15s ease; }
+    .chip:hover { background: #eff6ff; }
+    form { display: flex; gap: 8px; padding: 12px 16px; border-top: 1px solid #e2e8f0; background: #fff; }
+    form input { flex: 1; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; outline: none; }
+    form input:focus { border-color: var(--primary); }
+    form button { background: var(--primary); color: #fff; border: none; padding: 0 18px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    form button:hover { background: var(--primary-hover); }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(15,23,42,.55); justify-content: center; align-items: center; padding: 16px; z-index: 50; }
+    .modal.open { display: flex; }
+    .modal-box { background: #fff; width: 100%; max-width: 680px; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 16px 40px rgba(0,0,0,.2); }
+    textarea { width: 100%; height: 290px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; direction: ltr; padding: 10px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+    .modal-actions button { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: #fff; cursor: pointer; font-size: 13px; }
+    .modal-actions button.primary { background: var(--primary); color: #fff; border: none; }
+    .hint { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <strong>مساعد التعليم والمالية</strong>
+        <small style="display:block;opacity:.85;">Rule-Based Educational &amp; Finance Chatbot</small>
+      </div>
+      <div class="header-actions">
+        <button id="clearChatBtn" type="button">مسح المحادثة</button>
+        <button id="openRulesBtn" type="button">محرر القواعد (JSON)</button>
+      </div>
+    </header>
+
+    <div id="chatMessages" aria-live="polite"></div>
+    <div id="quickReplies"></div>
+
+    <form id="chatForm">
+      <input id="userInput" type="text" placeholder="اكتب رسالتك هنا... (مثال: احسب ميزانية 1000)" autocomplete="off" required />
+      <button type="submit">إرسال</button>
+    </form>
+  </div>
+
+  <div id="rulesModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <strong id="modalTitle">محرر القواعد بصيغة JSON</strong>
+      <span class="hint">عدّل الكلمات المفتاحية أو الردود أو أضف قواعد جديدة ثم اضغط "حفظ وتطبيق".</span>
+      <textarea id="rulesEditor" spellcheck="false"></textarea>
+      <small id="editorStatus" style="color:#dc2626;min-height:18px;"></small>
+      <div class="modal-actions">
+        <button id="addRuleBtn" type="button">+ إضافة قاعدة</button>
+        <button id="resetRulesBtn" type="button">إعادة ضبط</button>
+        <button id="closeModalBtn" type="button">إغلاق</button>
+        <button id="saveRulesBtn" class="primary" type="button">حفظ وتطبيق</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "edu_finance_rule_chatbot_v1";
+
+    const DEFAULT_RULES = {
+      financeDisclaimer:
+        "ملاحظة: المعلومات المالية هنا لأغراض تثقيفية عامة ولا تُعد استشارة مالية أو استثمارية مرخصة.",
+      defaultQuickReplies: [
+        "القسم التعليمي",
+        "القسم المالي",
+        "احسب ميزانية 1000",
+        "احسب فائدة 1000 بنسبة 7 لمدة 10"
+      ],
+      rules: [
+        {
+          id: "welcome",
+          category: "general",
+          isFinance: false,
+          priority: 1,
+          keywords: ["مرحبا", "اهلا", "السلام", "start", "قائمه", "البدايه", "رئيسيه", "مساعده", "help"],
+          quickReplies: ["القسم التعليمي", "القسم المالي", "الدورات المتاحة", "احسب ميزانية 1000"],
+          reply:
+            "أهلاً بك في مساعد التعليم والمالية!\nاختر المسار الذي تحتاجه أو اكتب سؤالك مباشرة:\n1) القسم التعليمي (الدورات، التسجيل، الرسوم، المنح، الشهادات)\n2) القسم المالي (قاعدة 50/30/20، الادخار، صندوق الطوارئ، الفائدة المركبة، الديون)\n\nيمكنك أيضاً تجربة الأوامر الذكية:\n• احسب ميزانية 1000\n• احسب فائدة 1000 بنسبة 7 لمدة 10\n• تقسيط 1200 على 4"
+        },
+        {
+          id: "edu_menu",
+          category: "education",
+          isFinance: false,
+          priority: 2,
+          keywords: ["القسم التعليمي", "تعليمي", "التعليم", "education", "مسار تعليمي"],
+          quickReplies: ["الدورات المتاحة", "طريقة التسجيل", "الرسوم والتقسيط", "الشهادات", "المنح والخصومات"],
+          reply:
+            "مرحباً بك في القسم التعليمي!\nأستطيع مساعدتك في:\n• الدورات والتخصصات المتاحة\n• خطوات التسجيل وشروط القبول\n• الرسوم الدراسية وخيارات التقسيط\n• الشهادات المعتمدة والمنح\n\nاختر أحد الأزرار بالأسفل أو اكتب استفسارك."
+        },
+        {
+          id: "edu_courses",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["دورات", "دوره", "كورس", "كورسات", "برامج", "تخصصات", "الدورات المتاحه", "courses"],
+          quickReplies: ["طريقة التسجيل", "الرسوم والتقسيط", "مواعيد الدراسة", "القائمة الرئيسية"],
+          reply:
+            "الدورات التدريبية المتاحة حالياً:\n1) أساسيات الثقافة المالية وإدارة الميزانية (4 أسابيع)\n2) تحليل البيانات باستخدام Excel و Python (8 أسابيع)\n3) تطوير الويب الحديث HTML/CSS/JS (10 أسابيع)\n4) مهارات العرض والتواصل الأكاديمي (3 أسابيع)\n\nهل ترغب في معرفة خطوات التسجيل أو الرسوم؟"
+        },
+        {
+          id: "edu_register",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["تسجيل", "اسجل", "سجل", "انضمام", "تقديم", "قبول", "شروط", "register"],
+          quickReplies: ["الرسوم والتقسيط", "مواعيد الدراسة", "الشهادات"],
+          reply:
+            "خطوات التسجيل في البرامج التعليمية:\n1) اختيار الدورة المناسبة وتعبئة نموذج البيانات الأساسية.\n2) تحديد المسار الزمني (صباحي / مسائي / مسجل).\n3) إتمام تأكيد المقعد عبر الدفع الكامل أو خطة التقسيط.\n\nالمتطلبات: التفرغ لساعات التدريب الأسبوعية وتوفر جهاز حاسوب واتصال بالإنترنت."
+        },
+        {
+          id: "edu_fees",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["رسوم", "سعر", "اسعار", "تكلفه", "دفع", "تقسيط", "قسط", "fees"],
+          quickReplies: ["تقسيط 1200 على 4", "المنح والخصومات", "طريقة التسجيل"],
+          reply:
+            "تفاصيل الرسوم الدراسية:\n• تتراوح رسوم الدورات القصيرة بين 150 و300 دولار، والبرامج المكثفة بين 400 و800 دولار.\n• يتوفر خيار التقسيط على 3 إلى 6 دفعات شهرية بدون فوائد.\n\nجرب كتابة: (تقسيط 1200 على 4) لحساب القسط الشهري فوراً."
+        },
+        {
+          id: "edu_scholarships",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["منحه", "منح", "خصم", "خصومات", "مجاني", "دعم", "scholarship"],
+          quickReplies: ["طريقة التسجيل", "الدورات المتاحة", "القائمة الرئيسية"],
+          reply:
+            "برامج المنح والخصومات:\n• خصم 20% لطلبة الجامعات والخريجين الجدد.\n• خصم 15% للتسجيل المبكر قبل بداية الدورة بأسبوعين.\n• منح جزئية وكاملة للمتفوقين عند إرفاق خطاب الدافع الأكاديمي."
+        },
+        {
+          id: "edu_certificates",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["شهاده", "شهادات", "اعتماد", "معتمد", "تخرج", "certificate"],
+          quickReplies: ["الدورات المتاحة", "مواعيد الدراسة", "القائمة الرئيسية"],
+          reply:
+            "الشهادات والاعتماد:\n• يحصل المتدرب على شهادة إتمام إلكترونية قابلة للتحقق برقم تسلسلي عند حضور 80% على الأقل وإنجاز المشروع النهائي.\n• تتضمن الشهادة عدد الساعات التدريبية والمهارات المكتسبة."
+        },
+        {
+          id: "edu_schedule",
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["وقت", "اوقات", "جدول", "مواعيد", "اونلاين", "حضوري", "مباشر", "schedule"],
+          quickReplies: ["الدورات المتاحة", "طريقة التسجيل", "القائمة الرئيسية"],
+          reply:
+            "نظام الدراسة والمواعيد:\n• جميع الدورات متاحة بنظام التعلم التفاعلي المباشر (Online) مع تسجيل كامل للمحاضرات.\n• تتوفر مجموعتان: مسائية (6:00 - 8:00 مساءً) ومجموعة نهاية الأسبوع."
+        },
+        {
+          id: "fin_menu",
+          category: "finance",
+          isFinance: true,
+          priority: 2,
+          keywords: ["القسم المالي", "مالي", "ماليه", "تثقيف مالي", "finance", "فلوس", "المال"],
+          quickReplies: ["قاعدة 50/30/20", "احسب ميزانية 1000", "صندوق الطوارئ", "الفائدة المركبة", "سداد الديون"],
+          reply:
+            "مرحباً بك في القسم المالي التثقيفي!\nيمكنني شرح المفاهيم التالية وحسابها لك:\n• تقسيم الميزانية وفق قاعدة 50/30/20\n• بناء صندوق الطوارئ والادخار المنتظم\n• مفهوم الفائدة المركبة والنمو التراكمي\n• استراتيجيات سداد الديون والقروض"
+        },
+        {
+          id: "fin_budget",
+          category: "finance",
+          isFinance: true,
+          priority: 3,
+          keywords: ["ميزانيه", "50/30/20", "تقسيم الراتب", "مصروف", "مصاريف", "دخل", "راتب", "budget"],
+          quickReplies: ["احسب ميزانية 1000", "احسب ميزانية 2500", "صندوق الطوارئ", "الادخار"],
+          reply:
+            "قاعدة 50/30/20 لتنظيم الدخل الشهري:\n• 50% للاحتياجات الأساسية (السكن، الطعام، الفواتير، المواصلات).\n• 30% للرغبات والكماليات (الترفيه، التسوق، السفر).\n• 20% للادخار والاستثمار وسداد الديون الإضافي.\n\nللحساب المباشر اكتب: (احسب ميزانية 1000) أو أي مبلغ يناسب دخلك."
+        },
+        {
+          id: "fin_saving",
+          category: "finance",
+          isFinance: true,
+          priority: 3,
+          keywords: ["ادخار", "توفير", "اوفر", "ادخر", "خطه ادخار", "saving"],
+          quickReplies: ["صندوق الطوارئ", "قاعدة 50/30/20", "الفائدة المركبة"],
+          reply:
+            "أفضل الممارسات للادخار الناجح:\n1) ادفع لنفسك أولاً: حوّل نسبة الادخار فور استلام الدخل قبل البدء بالصرف.\n2) افصل حساب الادخار عن حساب المصاريف اليومية.\n3) راجع الاشتراكات المتكررة شهرياً وحدد أهدافاً واضحة (قصيرة ومتوسطة وطويلة الأجل)."
+        },
+        {
+          id: "fin_emergency",
+          category: "finance",
+          isFinance: true,
+          priority: 3,
+          keywords: ["طوارئ", "صندوق الطوارئ", "احتياط", "امان مالي", "emergency"],
+          quickReplies: ["الادخار", "قاعدة 50/30/20", "سداد الديون"],
+          reply:
+            "صندوق الطوارئ:\n• هو مبلغ مخصص فقط للنفقات الطارئة غير المتوقعة (فقدان الدخل، علاج، أعطال ضرورية).\n• الهدف المثالي: تغطية 3 إلى 6 أشهر من المصاريف الأساسية فقط.\n• يُنصح بالاحتفاظ به في حساب بنكي منفصل سهل السحب وبعيد عن المخاطرة."
+        },
+        {
+          id: "fin_compound",
+          category: "finance",
+          isFinance: true,
+          priority: 3,
+          keywords: ["فائده مركبه", "استثمار", "عائد", "نمو", "مضاعفه", "compound"],
+          quickReplies: ["احسب فائدة 1000 بنسبة 7 لمدة 10", "الادخار", "القسم المالي"],
+          reply:
+            "الفائدة المركبة (Compound Interest):\nهي تحقيق عائد ليس فقط على المبلغ الأساسي، بل على العوائد المتراكمة من الفترات السابقة أيضاً، مما يسرّع النمو مع مرور الوقت.\n\nللتجربة اكتب مثلاً:\nاحسب فائدة 1000 بنسبة 7 لمدة 10"
+        },
+        {
+          id: "fin_debt",
+          category: "finance",
+          isFinance: true,
+          priority: 3,
+          keywords: ["دين", "ديون", "قرض", "قروض", "فوائد", "سداد", "بطاقه ائتمان", "debt", "loan"],
+          quickReplies: ["قاعدة 50/30/20", "صندوق الطوارئ", "القائمة الرئيسية"],
+          reply:
+            "استراتيجيتان شهيرتان لسداد الديون:\n1) طريقة الانهيار الجليدي (Avalanche): التركيز على سداد الدين الأعلى فائدة أولاً لتقليل التكلفة الإجمالية.\n2) طريقة كرة الثلج (Snowball): سداد الدين الأصغر قيمة أولاً لتحقيق زخم نفسي سريع ثم الانتقال للأكبر.\n\nاختر الطريقة التي تضمن استمرارك والتزامك الشهري."
+        },
+        {
+          id: "thanks",
+          category: "general",
+          isFinance: false,
+          priority: 1,
+          keywords: ["شكرا", "يعطيك العافيه", "ممتاز", "تمام", "يسلمو", "thanks", "thank you"],
+          quickReplies: ["القائمة الرئيسية", "القسم التعليمي", "القسم المالي"],
+          reply:
+            "العفو! يسعدني دائماً مساعدتك في المواضيع التعليمية والمالية. يمكنك العودة للقائمة الرئيسية في أي وقت."
+        }
+      ]
+    };
+
+    function loadRulesConfig() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.rules)) {
+            return parsed;
+          }
+        }
+      } catch (err) {
+        console.warn("Could not read saved rules from localStorage:", err);
+      }
+      return structuredClone(DEFAULT_RULES);
+    }
+
+    function saveRulesToStorage(config) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+      } catch (err) {
+        console.warn("Could not save rules to localStorage:", err);
+      }
+    }
+
+    let rulesConfig = loadRulesConfig();
+
+    const chatMessages = document.getElementById("chatMessages");
+    const quickRepliesEl = document.getElementById("quickReplies");
+    const chatForm = document.getElementById("chatForm");
+    const userInput = document.getElementById("userInput");
+
+    const rulesModal = document.getElementById("rulesModal");
+    const rulesEditor = document.getElementById("rulesEditor");
+    const editorStatus = document.getElementById("editorStatus");
+    const openRulesBtn = document.getElementById("openRulesBtn");
+    const clearChatBtn = document.getElementById("clearChatBtn");
+    const addRuleBtn = document.getElementById("addRuleBtn");
+    const resetRulesBtn = document.getElementById("resetRulesBtn");
+    const closeModalBtn = document.getElementById("closeModalBtn");
+    const saveRulesBtn = document.getElementById("saveRulesBtn");
+
+    function normalizeArabicDigits(text) {
+      const arabicNums = "٠١٢٣٤٥٦٧٨٩";
+      const easternNums = "۰۱۲۳۴۵۶۷۸۹";
+      return text
+        .replace(/[٠-٩]/g, (d) => String(arabicNums.indexOf(d)))
+        .replace(/[۰-۹]/g, (d) => String(easternNums.indexOf(d)));
+    }
+
+    function normalizeText(text) {
+      return normalizeArabicDigits(String(text || ""))
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+        .replace(/[أإآ]/g, "ا")
+        .replace(/ة/g, "ه")
+        .replace(/ى/g, "ي")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s./%]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function extractNumbers(text) {
+      const normalized = normalizeArabicDigits(text).replace(/,/g, "");
+      const matches = normalized.match(/\d+(?:\.\d+)?/g);
+      return matches ? matches.map(Number) : [];
+    }
+
+    function formatAmount(value) {
+      return Number(value).toLocaleString("en-US", {
+        minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2
+      });
+    }
+
+    function appendMessage(text, sender, metaLabel = "") {
+      const bubble = document.createElement("div");
+      bubble.className = `msg ${sender}`;
+      bubble.textContent = text;
+
+      if (metaLabel) {
+        const meta = document.createElement("span");
+        meta.className = "msg-meta";
+        meta.textContent = metaLabel;
+        bubble.appendChild(meta);
+      }
+
+      chatMessages.appendChild(bubble);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function renderQuickReplies(chips) {
+      quickRepliesEl.innerHTML = "";
+      const list = Array.isArray(chips) && chips.length
+        ? chips
+        : (rulesConfig.defaultQuickReplies || ["القائمة الرئيسية"]);
+
+      list.forEach((label) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip";
+        btn.textContent = label;
+        btn.addEventListener("click", () => handleUserMessage(label));
+        quickRepliesEl.appendChild(btn);
+      });
+    }
+
+    function evaluateDynamicRule(rawText, normalized) {
+      const nums = extractNumbers(rawText);
+
+      // 1) حاسبة الميزانية 50/30/20: مثال "احسب ميزانية 1000"
+      if ((normalized.includes("ميزانيه") || normalized.includes("budget")) && nums.length >= 1 &&
+          (normalized.includes("احسب") || normalized.includes("حساب") || /^\D*\d+/.test(normalized))) {
+        const income = nums[0];
+        if (income <= 0) {
+          return {
+            text: "يرجى إدخال مبلغ دخل أكبر من صفر لحساب الميزانية.",
+            isFinance: true,
+            ruleId: "calc_budget",
+            quickReplies: ["احسب ميزانية 1000", "القسم المالي"]
+          };
+        }
+        const needs = income * 0.5;
+        const wants = income * 0.3;
+        const savings = income * 0.2;
+        return {
+          text:
+            `توزيع الميزانية لدخل قدره ${formatAmount(income)} حسب قاعدة 50/30/20:\n` +
+            `• 50% الاحتياجات الأساسية: ${formatAmount(needs)}\n` +
+            `• 30% الرغبات والكماليات: ${formatAmount(wants)}\n` +
+            `• 20% الادخار والاستثمار: ${formatAmount(savings)}`,
+          isFinance: true,
+          ruleId: "calc_budget",
+          quickReplies: ["صندوق الطوارئ", "الادخار", "احسب فائدة 1000 بنسبة 7 لمدة 10"]
+        };
+      }
+
+      // 2) حاسبة الفائدة المركبة: مثال "احسب فائدة 1000 بنسبة 7 لمدة 10"
+      if ((normalized.includes("فائده") || normalized.includes("compound")) && nums.length >= 2) {
+        const principal = nums[0];
+        const ratePercent = nums[1];
+        const years = nums[2] ?? 5;
+
+        if (principal <= 0 || ratePercent < 0 || years <= 0 || years > 100) {
+          return {
+            text: "تأكد من إدخال قيم منطقية: مبلغ أكبر من 0، نسبة مئوية 0 أو أكثر، ومدة بين 1 و100 سنة.",
+            isFinance: true,
+            ruleId: "calc_compound",
+            quickReplies: ["احسب فائدة 1000 بنسبة 7 لمدة 10", "القسم المالي"]
+          };
+        }
+
+        const finalAmount = principal * Math.pow(1 + ratePercent / 100, years);
+        const profit = finalAmount - principal;
+
+        return {
+          text:
+            `نتيجة حساب الفائدة المركبة (بتركيب سنوي):\n` +
+            `• المبلغ الأساسي: ${formatAmount(principal)}\n` +
+            `• العائد السنوي: ${ratePercent}%\n` +
+            `• المدة: ${years} سنوات\n` +
+            `• القيمة النهائية المتوقعة: ${formatAmount(finalAmount)}\n` +
+            `• إجمالي الأرباح المتراكمة: ${formatAmount(profit)}`,
+          isFinance: true,
+          ruleId: "calc_compound",
+          quickReplies: ["احسب ميزانية 1000", "الادخار", "القسم المالي"]
+        };
+      }
+
+      // 3) حاسبة تقسيط الرسوم التعليمية: مثال "تقسيط 1200 على 4"
+      if ((normalized.includes("تقسيط") || normalized.includes("قسط")) && nums.length >= 2) {
+        const totalFee = nums[0];
+        const months = Math.round(nums[1]);
+
+        if (totalFee <= 0 || months <= 0 || months > 36) {
+          return {
+            text: "يرجى إدخال مبلغ رسوم أكبر من 0 وعدد أشهر بين 1 و36.",
+            isFinance: false,
+            ruleId: "calc_installment",
+            quickReplies: ["الرسوم والتقسيط", "طريقة التسجيل"]
+          };
+        }
+
+        const monthly = totalFee / months;
+        return {
+          text:
+            `حساب تقسيط الرسوم التعليمية:\n` +
+            `• إجمالي الرسوم: ${formatAmount(totalFee)}\n` +
+            `• عدد الأقساط الشهرية: ${months}\n` +
+            `• قيمة القسط الشهري: ${formatAmount(monthly)}`,
+          isFinance: false,
+          ruleId: "calc_installment",
+          quickReplies: ["طريقة التسجيل", "المنح والخصومات", "القسم التعليمي"]
+        };
+      }
+
+      return null;
+    }
+
+    function findBestRule(normalizedInput) {
+      if (!normalizedInput) return null;
+
+      const inputTokens = new Set(normalizedInput.split(" "));
+      let bestRule = null;
+      let bestScore = 0;
+
+      for (const rule of rulesConfig.rules || []) {
+        if (!Array.isArray(rule.keywords)) continue;
+        let ruleScore = 0;
+
+        for (const rawKw of rule.keywords) {
+          const kw = normalizeText(rawKw);
+          if (!kw) continue;
+
+          if (normalizedInput === kw) {
+            ruleScore += 100 + kw.length;
+          } else if (kw.includes(" ") && normalizedInput.includes(kw)) {
+            ruleScore += 45 + kw.length;
+          } else if (inputTokens.has(kw)) {
+            ruleScore += 30 + kw.length;
+          } else if (kw.length >= 3 && normalizedInput.includes(kw)) {
+            ruleScore += 12 + kw.length;
+          }
+        }
+
+        if (ruleScore > 0) {
+          ruleScore += (Number(rule.priority) || 1) * 5;
+          if (ruleScore > bestScore) {
+            bestScore = ruleScore;
+            bestRule = rule;
+          }
+        }
+      }
+
+      return bestRule;
+    }
+
+    function buildBotResponse(userText) {
+      const normalized = normalizeText(userText);
+
+      // أولاً: فحص القواعد الحسابية (الميزانية، الفائدة المركبة، تقسيط الرسوم)
+      const dynamicMatch = evaluateDynamicRule(userText, normalized);
+      if (dynamicMatch) {
+        let reply = dynamicMatch.text;
+        if (dynamicMatch.isFinance && rulesConfig.financeDisclaimer) {
+          reply += `\n\n${rulesConfig.financeDisclaimer}`;
+        }
+        return {
+          reply,
+          quickReplies: dynamicMatch.quickReplies,
+          meta: `Rule: ${dynamicMatch.ruleId}`
+        };
+      }
+
+      // ثانياً: المطابقة مع قواعد JSON
+      const matchedRule = findBestRule(normalized);
+      if (matchedRule) {
+        let reply = matchedRule.reply || "";
+        if (matchedRule.isFinance && rulesConfig.financeDisclaimer) {
+          reply += `\n\n${rulesConfig.financeDisclaimer}`;
+        }
+        return {
+          reply,
+          quickReplies: matchedRule.quickReplies,
+          meta: `Rule: ${matchedRule.id || matchedRule.category || "custom"}`
+        };
+      }
+
+      // ثالثاً: رد افتراضي عند عدم تطابق أي قاعدة
+      return {
+        reply:
+          "لم أتعرف على قاعدة مطابقة لرسالتك بعد.\nيمكنك اختيار أحد الخيارات التالية، أو إضافة قاعدة جديدة من (محرر القواعد JSON):\n• القسم التعليمي (الدورات، التسجيل، الرسوم، المنح)\n• القسم المالي (احسب ميزانية 1000، صندوق الطوارئ، الفائدة المركبة)",
+        quickReplies: ["القائمة الرئيسية", "القسم التعليمي", "القسم المالي", "احسب ميزانية 1000"],
+        meta: "Fallback"
+      };
+    }
+
+    function handleUserMessage(rawText) {
+      const text = rawText.trim();
+      if (!text) return;
+
+      appendMessage(text, "user");
+      const result = buildBotResponse(text);
+      appendMessage(result.reply, "bot", result.meta);
+      renderQuickReplies(result.quickReplies);
+    }
+
+    function startConversation() {
+      chatMessages.innerHTML = "";
+      const welcomeRule = (rulesConfig.rules || []).find((r) => r.id === "welcome");
+      if (welcomeRule) {
+        appendMessage(welcomeRule.reply, "bot", `Rule: ${welcomeRule.id}`);
+        renderQuickReplies(welcomeRule.quickReplies);
+      } else {
+        appendMessage("أهلاً بك في مساعد التعليم والمالية! كيف يمكنني مساعدتك اليوم؟", "bot");
+        renderQuickReplies(rulesConfig.defaultQuickReplies);
+      }
+    }
+
+    chatForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const text = userInput.value;
+      userInput.value = "";
+      handleUserMessage(text);
+      userInput.focus();
+    });
+
+    clearChatBtn.addEventListener("click", () => {
+      startConversation();
+      userInput.focus();
+    });
+
+    function openRulesModal() {
+      editorStatus.style.color = "#475569";
+      editorStatus.textContent = "";
+      rulesEditor.value = JSON.stringify(rulesConfig, null, 2);
+      rulesModal.classList.add("open");
+    }
+
+    function closeRulesModal() {
+      rulesModal.classList.remove("open");
+    }
+
+    openRulesBtn.addEventListener("click", openRulesModal);
+    closeModalBtn.addEventListener("click", closeRulesModal);
+
+    rulesModal.addEventListener("click", (event) => {
+      if (event.target === rulesModal) closeRulesModal();
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && rulesModal.classList.contains("open")) {
+        closeRulesModal();
+      }
+    });
+
+    addRuleBtn.addEventListener("click", () => {
+      try {
+        const parsed = JSON.parse(rulesEditor.value);
+        if (!Array.isArray(parsed.rules)) {
+          throw new Error("يجب أن يحتوي الملف على مصفوفة rules.");
+        }
+        const index = parsed.rules.length + 1;
+        parsed.rules.push({
+          id: `custom_rule_${index}`,
+          category: "education",
+          isFinance: false,
+          priority: 3,
+          keywords: ["كلمة_مفتاحية_1", "كلمة_مفتاحية_2"],
+          quickReplies: ["القائمة الرئيسية"],
+          reply: "اكتب نص الرد هنا..."
+        });
+        rulesEditor.value = JSON.stringify(parsed, null, 2);
+        rulesEditor.scrollTop = rulesEditor.scrollHeight;
+        editorStatus.style.color = "#15803d";
+        editorStatus.textContent = "تمت إضافة قالب قاعدة جديدة في نهاية قائمة rules. عدّلها ثم اضغط حفظ وتطبيق.";
+      } catch (err) {
+        editorStatus.style.color = "#dc2626";
+        editorStatus.textContent = `تعذر تعديل JSON: ${err.message}`;
+      }
+    });
+
+    resetRulesBtn.addEventListener("click", () => {
+      rulesConfig = structuredClone(DEFAULT_RULES);
+      saveRulesToStorage(rulesConfig);
+      rulesEditor.value = JSON.stringify(rulesConfig, null, 2);
+      editorStatus.style.color = "#15803d";
+      editorStatus.textContent = "تمت إعادة ضبط القواعد إلى الإعدادات الافتراضية.";
+      startConversation();
+    });
+
+    saveRulesBtn.addEventListener("click", () => {
+      try {
+        const parsed = JSON.parse(rulesEditor.value);
+        if (!parsed || !Array.isArray(parsed.rules)) {
+          throw new Error("يجب أن يحتوي كائن JSON على مصفوفة rules.");
+        }
+        for (const [idx, rule] of parsed.rules.entries()) {
+          if (!Array.isArray(rule.keywords) || typeof rule.reply !== "string") {
+            throw new Error(`القاعدة رقم ${idx + 1} يجب أن تحتوي على keywords (مصفوفة) و reply (نص).`);
+          }
+        }
+        rulesConfig = parsed;
+        saveRulesToStorage(rulesConfig);
+        editorStatus.style.color = "#15803d";
+        editorStatus.textContent = "تم حفظ القواعد وتطبيقها بنجاح!";
+        renderQuickReplies(rulesConfig.defaultQuickReplies);
+      } catch (err) {
+        editorStatus.style.color = "#dc2626";
+        editorStatus.textContent = `خطأ في صيغة JSON: ${err.message}`;
+      }
+    });
+
+    startConversation();
+  </script>
+</body>
+</html>
